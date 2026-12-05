@@ -1,4 +1,4 @@
-name: Generate Snake
+name: Generate Snake & Metrics
 
 on:
   schedule:
@@ -21,6 +21,21 @@ jobs:
           outputs: |
             dist/github-contribution-grid-snake.svg
             dist/github-contribution-grid-snake-dark.svg?palette=github-dark
+
+      - name: Generate GitHub Metrics SVG
+        uses: lowlighter/metrics@latest
+        with:
+          token: ${{ secrets.SNAKE_TOKEN }}
+          user: DhirajKarangale
+          filename: dist/github-metrics.svg
+          template: classic
+          base: header, activity, repositories
+          base_indepth: yes
+          config_timezone: Asia/Kolkata
+          config_twemoji: yes
+          config_display: large
+          plugin_isocalendar: no
+          repositories_affiliations: owner
 
       - name: Push to output branch
         uses: crazy-max/ghaction-github-pages@v4
