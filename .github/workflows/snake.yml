@@ -1,4 +1,4 @@
-name: Generate Snake & Metrics
+name: Generate Snake & Stats
 
 on:
   schedule:
@@ -13,31 +13,167 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Generate github-contribution-grid-snake.svg
+      - name: Verify SNAKE_TOKEN
+        id: auth
+        env:
+          PAT: ${{ secrets.SNAKE_TOKEN }}
+        run: |
+          node << 'EOF'
+          (async () => {
+            const fs = require("fs");
+            const raw = process.env.PAT || "";
+            if (!raw) {
+              console.log("⚠️ SNAKE_TOKEN is EMPTY. Check Settings -> Secrets and variables -> Actions -> Secrets tab.");
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "use_pat=false\n");
+              return;
+            }
+            if (raw !== raw.trim()) {
+              console.log("⚠️ SNAKE_TOKEN has leading/trailing spaces or newlines. Re-paste it cleanly in Secrets.");
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "use_pat=false\n");
+              return;
+            }
+            const res = await fetch("https://api.github.com/user", {
+              headers: {
+                Authorization: `Bearer ${raw}`,
+                "User-Agent": "github-profile-stats"
+              }
+            });
+            if (res.ok) {
+              const user = await res.json();
+              console.log(`✅ SNAKE_TOKEN is VALID! Authenticated as: ${user.login}`);
+              console.log(`ℹ️ Token scopes: ${res.headers.get("x-oauth-scopes") || "none"}`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "use_pat=true\n");
+            } else {
+              console.log(`❌ SNAKE_TOKEN rejected with HTTP ${res.status}. Regenerate token and update Repository Secret SNAKE_TOKEN.`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "use_pat=false\n");
+            }
+          })();
+          EOF
+
+      - name: Generate Snake SVGs
         uses: Platane/snk/svg-only@v3
         with:
           github_user_name: DhirajKarangale
+          github_token: ${{ steps.auth.outputs.use_pat == 'true' && secrets.SNAKE_TOKEN || secrets.GITHUB_TOKEN }}
           outputs: |
             dist/github-contribution-grid-snake.svg
             dist/github-contribution-grid-snake-dark.svg?palette=github-dark
         env:
-          GITHUB_TOKEN: ${{ secrets.SNAKE_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.auth.outputs.use_pat == 'true' && secrets.SNAKE_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - name: Generate GitHub Metrics SVG
-        uses: lowlighter/metrics@latest
-        with:
-          token: ${{ secrets.SNAKE_TOKEN }}
-          user: DhirajKarangale
-          filename: dist/github-metrics.svg
-          output_action: none
-          template: classic
-          base: header, activity, repositories
-          base_indepth: yes
-          config_timezone: Asia/Kolkata
-          config_twemoji: yes
-          config_display: large
-          plugin_isocalendar: no
-          repositories_affiliations: owner
+      - name: Generate Custom Big-Number Stats SVG
+        env:
+          TOKEN: ${{ steps.auth.outputs.use_pat == 'true' && secrets.SNAKE_TOKEN || secrets.GITHUB_TOKEN }}
+          USERNAME: DhirajKarangale
+        run: |
+          node << 'EOF'
+          (async () => {
+            const fs = require("fs");
+            const token = process.env.TOKEN;
+            const login = process.env.USERNAME;
+
+            async function gql(query, variables) {
+              const res = await fetch("https://api.github.com/graphql", {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                  "User-Agent": "github-profile-stats"
+                },
+                body: JSON.stringify({ query, variables })
+              });
+              const json = await res.json();
+              if (!res.ok || json.errors) {
+                throw new Error(`GraphQL Error: ${JSON.stringify(json)}`);
+              }
+              return json.data;
+            }
+
+            const baseQuery = `
+              query($login: String!) {
+                user(login: $login) {
+                  contributionsCollection {
+                    contributionYears
+                    contributionCalendar { totalContributions }
+                  }
+                  allRepos: repositories(ownerAffiliations: [OWNER]) { totalCount }
+                  publicRepos: repositories(ownerAffiliations: [OWNER], privacy: PUBLIC) { totalCount }
+                }
+              }
+            `;
+
+            const base = await gql(baseQuery, { login });
+            const years = base.user.contributionsCollection.contributionYears;
+            const lastYear = base.user.contributionsCollection.contributionCalendar.totalContributions;
+            const totalRepos = base.user.allRepos.totalCount;
+            const publicRepos = base.user.publicRepos.totalCount;
+
+            const yearQuery = `
+              query($login: String!, $from: DateTime!, $to: DateTime!) {
+                user(login: $login) {
+                  contributionsCollection(from: $from, to: $to) {
+                    contributionCalendar { totalContributions }
+                  }
+                }
+              }
+            `;
+
+            let totalContributions = 0;
+            for (const year of years) {
+              const yData = await gql(yearQuery, {
+                login,
+                from: `${year}-01-01T00:00:00Z`,
+                to: `${year}-12-31T23:59:59Z`
+              });
+              totalContributions += yData.user.contributionsCollection.contributionCalendar.totalContributions;
+            }
+
+            console.log(`Stats -> All-Time: ${totalContributions}, Last 12m: ${lastYear}, Total Repos: ${totalRepos}, Public Repos: ${publicRepos}`);
+
+            function makeSvg(dark) {
+              const bg = dark ? "#0d1117" : "#ffffff";
+              const border = dark ? "#30363d" : "#d0d7de";
+              const divider = dark ? "#21262d" : "#d8dee4";
+              const numColor = dark ? "#58a6ff" : "#0969da";
+              const contribColor = dark ? "#3fb950" : "#1a7f37";
+              const titleColor = dark ? "#e6edf3" : "#1f2328";
+              const subColor = dark ? "#8b949e" : "#656d76";
+
+              return `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="145" viewBox="0 0 840 145" role="img" aria-label="GitHub Stats">
+            <style>
+              .num { font: 800 40px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+              .label { font: 600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: ${titleColor}; }
+              .sub { font: 400 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: ${subColor}; }
+            </style>
+            <rect x="0.5" y="0.5" width="839" height="144" rx="10" fill="${bg}" stroke="${border}" />
+            <line x1="280" y1="26" x2="280" y2="119" stroke="${divider}" stroke-width="1" />
+            <line x1="560" y1="26" x2="560" y2="119" stroke="${divider}" stroke-width="1" />
+
+            <g text-anchor="middle">
+              <text x="140" y="64" class="num" fill="${contribColor}">${totalContributions.toLocaleString("en-US")}</text>
+              <text x="140" y="92" class="label">Total Contributions</text>
+              <text x="140" y="114" class="sub">${lastYear.toLocaleString("en-US")} in the last year</text>
+            </g>
+
+            <g text-anchor="middle">
+              <text x="420" y="64" class="num" fill="${numColor}">${totalRepos.toLocaleString("en-US")}</text>
+              <text x="420" y="92" class="label">Total Repositories</text>
+              <text x="420" y="114" class="sub">Public &amp; Private</text>
+            </g>
+
+            <g text-anchor="middle">
+              <text x="700" y="64" class="num" fill="${numColor}">${publicRepos.toLocaleString("en-US")}</text>
+              <text x="700" y="92" class="label">Public Repositories</text>
+              <text x="700" y="114" class="sub">Open Source</text>
+            </g>
+          </svg>`;
+            }
+
+            fs.mkdirSync("dist", { recursive: true });
+            fs.writeFileSync("dist/github-stats-dark.svg", makeSvg(true));
+            fs.writeFileSync("dist/github-stats.svg", makeSvg(false));
+          })();
+          EOF
 
       - name: Push to output branch
         uses: crazy-max/ghaction-github-pages@v4
