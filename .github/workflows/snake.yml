@@ -1,67 +1,4 @@
-name: Generate Snake & Stats
-
-on:
-  schedule:
-    - cron: "0 */12 * * *"
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-jobs:
-  generate:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Verify SNAKE_TOKEN
-        id: auth
-        env:
-          PAT: ${{ secrets.SNAKE_TOKEN }}
-        run: |
-          node << 'EOF'
-          (async () => {
-            const fs = require("fs");
-            const raw = process.env.PAT || "";
-            if (!raw) {
-              console.log("⚠️ SNAKE_TOKEN is EMPTY. Check Settings -> Secrets and variables -> Actions -> Secrets tab.");
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, "use_pat=false\n");
-              return;
-            }
-            if (raw !== raw.trim()) {
-              console.log("⚠️ SNAKE_TOKEN has leading/trailing spaces or newlines. Re-paste it cleanly in Secrets.");
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, "use_pat=false\n");
-              return;
-            }
-            const res = await fetch("https://api.github.com/user", {
-              headers: {
-                Authorization: `Bearer ${raw}`,
-                "User-Agent": "github-profile-stats"
-              }
-            });
-            if (res.ok) {
-              const user = await res.json();
-              console.log(`✅ SNAKE_TOKEN is VALID! Authenticated as: ${user.login}`);
-              console.log(`ℹ️ Token scopes: ${res.headers.get("x-oauth-scopes") || "none"}`);
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, "use_pat=true\n");
-            } else {
-              console.log(`❌ SNAKE_TOKEN rejected with HTTP ${res.status}. Regenerate token and update Repository Secret SNAKE_TOKEN.`);
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, "use_pat=false\n");
-            }
-          })();
-          EOF
-
-      - name: Generate Snake SVGs
-        uses: Platane/snk/svg-only@v3
-        with:
-          github_user_name: DhirajKarangale
-          github_token: ${{ steps.auth.outputs.use_pat == 'true' && secrets.SNAKE_TOKEN || secrets.GITHUB_TOKEN }}
-          outputs: |
-            dist/github-contribution-grid-snake.svg
-            dist/github-contribution-grid-snake-dark.svg?palette=github-dark
-        env:
-          GITHUB_TOKEN: ${{ steps.auth.outputs.use_pat == 'true' && secrets.SNAKE_TOKEN || secrets.GITHUB_TOKEN }}
-
-      - name: Generate Custom Big-Number Stats SVG
+- name: Generate Custom Big-Number Stats SVG
         env:
           TOKEN: ${{ steps.auth.outputs.use_pat == 'true' && secrets.SNAKE_TOKEN || secrets.GITHUB_TOKEN }}
           USERNAME: DhirajKarangale
@@ -107,6 +44,7 @@ jobs:
             const lastYear = base.user.contributionsCollection.contributionCalendar.totalContributions;
             const totalRepos = base.user.allRepos.totalCount;
             const publicRepos = base.user.publicRepos.totalCount;
+            const privateRepos = Math.max(0, totalRepos - publicRepos);
 
             const yearQuery = `
               query($login: String!, $from: DateTime!, $to: DateTime!) {
@@ -128,43 +66,91 @@ jobs:
               totalContributions += yData.user.contributionsCollection.contributionCalendar.totalContributions;
             }
 
-            console.log(`Stats -> All-Time: ${totalContributions}, Last 12m: ${lastYear}, Total Repos: ${totalRepos}, Public Repos: ${publicRepos}`);
-
             function makeSvg(dark) {
-              const bg = dark ? "#0d1117" : "#ffffff";
+              const bgTop = dark ? "#161b22" : "#ffffff";
+              const bgBottom = dark ? "#0d1117" : "#f6f8fa";
               const border = dark ? "#30363d" : "#d0d7de";
-              const divider = dark ? "#21262d" : "#d8dee4";
-              const numColor = dark ? "#58a6ff" : "#0969da";
-              const contribColor = dark ? "#3fb950" : "#1a7f37";
-              const titleColor = dark ? "#e6edf3" : "#1f2328";
-              const subColor = dark ? "#8b949e" : "#656d76";
+              const numColor = dark ? "#f0f6fc" : "#1f2328";
+              const labelColor = dark ? "#8b949e" : "#59636e";
+              const subColor = dark ? "#9ea7b3" : "#656d76";
+              const green = dark ? "#3fb950" : "#1a7f37";
+              const blue = dark ? "#58a6ff" : "#0969da";
+              const purple = dark ? "#a371f7" : "#8250df";
+              const badgeOp = dark ? "0.14" : "0.10";
+              const glowOp = dark ? "0.14" : "0.08";
 
-              return `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="145" viewBox="0 0 840 145" role="img" aria-label="GitHub Stats">
+              return `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="140" viewBox="0 0 840 140" role="img" aria-label="GitHub Stats">
+            <defs>
+              <linearGradient id="cardBg" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="${bgTop}" />
+                <stop offset="100%" stop-color="${bgBottom}" />
+              </linearGradient>
+              <radialGradient id="glow1" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="${green}" stop-opacity="${glowOp}" />
+                <stop offset="100%" stop-color="${green}" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="glow2" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="${blue}" stop-opacity="${glowOp}" />
+                <stop offset="100%" stop-color="${blue}" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="glow3" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="${purple}" stop-opacity="${glowOp}" />
+                <stop offset="100%" stop-color="${purple}" stop-opacity="0" />
+              </radialGradient>
+              <clipPath id="clip1"><rect x="0.5" y="1.5" width="267" height="136" rx="12" /></clipPath>
+              <clipPath id="clip2"><rect x="286.5" y="1.5" width="267" height="136" rx="12" /></clipPath>
+              <clipPath id="clip3"><rect x="572.5" y="1.5" width="267" height="136" rx="12" /></clipPath>
+            </defs>
             <style>
-              .num { font: 800 40px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
-              .label { font: 600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: ${titleColor}; }
-              .sub { font: 400 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: ${subColor}; }
+              .label { font: 600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: ${labelColor}; letter-spacing: 0.7px; }
+              .num { font: 800 40px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: ${numColor}; letter-spacing: -1.2px; }
+              .sub { font: 500 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: ${subColor}; }
             </style>
-            <rect x="0.5" y="0.5" width="839" height="144" rx="10" fill="${bg}" stroke="${border}" />
-            <line x1="280" y1="26" x2="280" y2="119" stroke="${divider}" stroke-width="1" />
-            <line x1="560" y1="26" x2="560" y2="119" stroke="${divider}" stroke-width="1" />
 
-            <g text-anchor="middle">
-              <text x="140" y="64" class="num" fill="${contribColor}">${totalContributions.toLocaleString("en-US")}</text>
-              <text x="140" y="92" class="label">Total Contributions</text>
-              <text x="140" y="114" class="sub">${lastYear.toLocaleString("en-US")} in the last year</text>
+            <!-- Card 1: Total Contributions -->
+            <g>
+              <rect x="0.5" y="1.5" width="267" height="136" rx="12" fill="url(#cardBg)" stroke="${border}" />
+              <circle cx="248" cy="18" r="95" fill="url(#glow1)" clip-path="url(#clip1)" />
+              <rect x="22" y="20" width="28" height="28" rx="7" fill="${green}" fill-opacity="${badgeOp}" />
+              <g transform="translate(28, 26)" fill="none" stroke="${green}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 8h3l2.2-5 3.6 10L12 8h3" />
+              </g>
+              <text x="60" y="38" class="label">TOTAL CONTRIBUTIONS</text>
+              <text x="22" y="92" class="num">${totalContributions.toLocaleString("en-US")}</text>
+              <circle cx="26" cy="115" r="3.5" fill="${green}" />
+              <text x="37" y="119" class="sub">${lastYear.toLocaleString("en-US")} in the last year</text>
             </g>
 
-            <g text-anchor="middle">
-              <text x="420" y="64" class="num" fill="${numColor}">${totalRepos.toLocaleString("en-US")}</text>
-              <text x="420" y="92" class="label">Total Repositories</text>
-              <text x="420" y="114" class="sub">Public &amp; Private</text>
+            <!-- Card 2: Total Repositories -->
+            <g>
+              <rect x="286.5" y="1.5" width="267" height="136" rx="12" fill="url(#cardBg)" stroke="${border}" />
+              <circle cx="534" cy="18" r="95" fill="url(#glow2)" clip-path="url(#clip2)" />
+              <rect x="308" y="20" width="28" height="28" rx="7" fill="${blue}" fill-opacity="${badgeOp}" />
+              <g transform="translate(314, 26)" fill="none" stroke="${blue}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 2L1.5 5.5 8 9l6.5-3.5L8 2z" />
+                <path d="M1.5 8.5L8 12l6.5-3.5" />
+                <path d="M1.5 11.5L8 15l6.5-3.5" />
+              </g>
+              <text x="346" y="38" class="label">TOTAL REPOSITORIES</text>
+              <text x="308" y="92" class="num">${totalRepos.toLocaleString("en-US")}</text>
+              <circle cx="312" cy="115" r="3.5" fill="${blue}" />
+              <text x="323" y="119" class="sub">${privateRepos.toLocaleString("en-US")} private · ${publicRepos.toLocaleString("en-US")} public</text>
             </g>
 
-            <g text-anchor="middle">
-              <text x="700" y="64" class="num" fill="${numColor}">${publicRepos.toLocaleString("en-US")}</text>
-              <text x="700" y="92" class="label">Public Repositories</text>
-              <text x="700" y="114" class="sub">Open Source</text>
+            <!-- Card 3: Public Repositories -->
+            <g>
+              <rect x="572.5" y="1.5" width="267" height="136" rx="12" fill="url(#cardBg)" stroke="${border}" />
+              <circle cx="820" cy="18" r="95" fill="url(#glow3)" clip-path="url(#clip3)" />
+              <rect x="594" y="20" width="28" height="28" rx="7" fill="${purple}" fill-opacity="${badgeOp}" />
+              <g transform="translate(600, 26)" fill="none" stroke="${purple}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5.5 4L1.5 8l4 4" />
+                <path d="M10.5 4l4 4-4 4" />
+                <path d="M9.2 2.5l-2.4 11" />
+              </g>
+              <text x="632" y="38" class="label">PUBLIC REPOSITORIES</text>
+              <text x="594" y="92" class="num">${publicRepos.toLocaleString("en-US")}</text>
+              <circle cx="598" cy="115" r="3.5" fill="${purple}" />
+              <text x="609" y="119" class="sub">Open Source &amp; Public</text>
             </g>
           </svg>`;
             }
@@ -174,11 +160,3 @@ jobs:
             fs.writeFileSync("dist/github-stats.svg", makeSvg(false));
           })();
           EOF
-
-      - name: Push to output branch
-        uses: crazy-max/ghaction-github-pages@v4
-        with:
-          target_branch: output
-          build_dir: dist
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
