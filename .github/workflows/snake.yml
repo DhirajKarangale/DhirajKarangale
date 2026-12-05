@@ -14,13 +14,14 @@ jobs:
 
     steps:
       - name: Generate github-contribution-grid-snake.svg
-        uses: Platane/snk@v3
+        uses: Platane/snk/svg-only@v3
         with:
           github_user_name: DhirajKarangale
-          github_token: ${{ secrets.SNAKE_TOKEN }}
           outputs: |
             dist/github-contribution-grid-snake.svg
             dist/github-contribution-grid-snake-dark.svg?palette=github-dark
+        env:
+          GITHUB_TOKEN: ${{ secrets.SNAKE_TOKEN }}
 
       - name: Generate GitHub Metrics SVG
         uses: lowlighter/metrics@latest
@@ -28,6 +29,7 @@ jobs:
           token: ${{ secrets.SNAKE_TOKEN }}
           user: DhirajKarangale
           filename: dist/github-metrics.svg
+          output_action: none
           template: classic
           base: header, activity, repositories
           base_indepth: yes
