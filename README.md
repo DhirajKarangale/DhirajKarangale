@@ -18,7 +18,11 @@ Focused on designing intelligent systems using **LLMs, RAG, Multi-Agent Architec
 ## 📊 GitHub Contributions
 
 <p align="center">
-  <img alt="GitHub Metrics" src="https://raw.githubusercontent.com/DhirajKarangale/DhirajKarangale/output/github-metrics.svg" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DhirajKarangale/DhirajKarangale/output/github-stats-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DhirajKarangale/DhirajKarangale/output/github-stats.svg">
+    <img alt="GitHub Stats" src="https://raw.githubusercontent.com/DhirajKarangale/DhirajKarangale/output/github-stats.svg">
+  </picture>
 </p>
 
 <p align="center">
