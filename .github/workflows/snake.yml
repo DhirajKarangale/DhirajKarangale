@@ -1,4 +1,61 @@
-- name: Generate Custom Big-Number Stats SVG
+name: Generate Snake & Stats
+
+on:
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify SNAKE_TOKEN
+        id: auth
+        env:
+          PAT: ${{ secrets.SNAKE_TOKEN }}
+        run: |
+          node << 'EOF'
+          (async () => {
+            const fs = require("fs");
+            const raw = process.env.PAT || "";
+            if (!raw || raw !== raw.trim()) {
+              console.log("SNAKE_TOKEN missing or has extra spaces.");
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "use_pat=false\n");
+              return;
+            }
+            const res = await fetch("https://api.github.com/user", {
+              headers: {
+                Authorization: `Bearer ${raw}`,
+                "User-Agent": "github-profile-stats"
+              }
+            });
+            if (res.ok) {
+              const user = await res.json();
+              console.log(`Authenticated as: ${user.login}`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "use_pat=true\n");
+            } else {
+              console.log(`SNAKE_TOKEN rejected with HTTP ${res.status}.`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "use_pat=false\n");
+            }
+          })();
+          EOF
+
+      - name: Generate Snake SVGs
+        uses: Platane/snk/svg-only@v3
+        with:
+          github_user_name: DhirajKarangale
+          github_token: ${{ steps.auth.outputs.use_pat == 'true' && secrets.SNAKE_TOKEN || secrets.GITHUB_TOKEN }}
+          outputs: |
+            dist/github-contribution-grid-snake.svg?color_snake=%230969da
+            dist/github-contribution-grid-snake-dark.svg?palette=github-dark&color_snake=%2358a6ff
+        env:
+          GITHUB_TOKEN: ${{ steps.auth.outputs.use_pat == 'true' && secrets.SNAKE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Generate Custom Big-Number Stats SVG
         env:
           TOKEN: ${{ steps.auth.outputs.use_pat == 'true' && secrets.SNAKE_TOKEN || secrets.GITHUB_TOKEN }}
           USERNAME: DhirajKarangale
@@ -107,7 +164,6 @@
               .sub { font: 500 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: ${subColor}; }
             </style>
 
-            <!-- Card 1: Total Contributions -->
             <g>
               <rect x="0.5" y="1.5" width="267" height="136" rx="12" fill="url(#cardBg)" stroke="${border}" />
               <circle cx="248" cy="18" r="95" fill="url(#glow1)" clip-path="url(#clip1)" />
@@ -121,7 +177,6 @@
               <text x="37" y="119" class="sub">${lastYear.toLocaleString("en-US")} in the last year</text>
             </g>
 
-            <!-- Card 2: Total Repositories -->
             <g>
               <rect x="286.5" y="1.5" width="267" height="136" rx="12" fill="url(#cardBg)" stroke="${border}" />
               <circle cx="534" cy="18" r="95" fill="url(#glow2)" clip-path="url(#clip2)" />
@@ -134,10 +189,9 @@
               <text x="346" y="38" class="label">TOTAL REPOSITORIES</text>
               <text x="308" y="92" class="num">${totalRepos.toLocaleString("en-US")}</text>
               <circle cx="312" cy="115" r="3.5" fill="${blue}" />
-              <text x="323" y="119" class="sub">${privateRepos.toLocaleString("en-US")} private · ${publicRepos.toLocaleString("en-US")} public</text>
+              <text x="323" y="119" class="sub">${privateRepos.toLocaleString("en-US")} private &#183; ${publicRepos.toLocaleString("en-US")} public</text>
             </g>
 
-            <!-- Card 3: Public Repositories -->
             <g>
               <rect x="572.5" y="1.5" width="267" height="136" rx="12" fill="url(#cardBg)" stroke="${border}" />
               <circle cx="820" cy="18" r="95" fill="url(#glow3)" clip-path="url(#clip3)" />
@@ -160,3 +214,11 @@
             fs.writeFileSync("dist/github-stats.svg", makeSvg(false));
           })();
           EOF
+
+      - name: Push to output branch
+        uses: crazy-max/ghaction-github-pages@v4
+        with:
+          target_branch: output
+          build_dir: dist
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
